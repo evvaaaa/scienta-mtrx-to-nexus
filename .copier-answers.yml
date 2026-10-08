@@ -1,0 +1,11 @@
+# Changes here will be overwritten by Copier
+_commit: v1.0.0
+_src_path: ../bessyii_python_template
+author_email: eva.lott@helmholtz-berlin.de
+author_name: Eva Lott
+create_docs: false
+project_description: A utility/library for parsing scienta omicron .mtrx files
+project_name: scienta-mtrx-unlock
+project_slug: scienta_mtrx_unlock
+python_version: '3.12'
+repo_url: https://codebase.helmholtz.cloud/eva.lott/scienta-mtrx-unlock.git

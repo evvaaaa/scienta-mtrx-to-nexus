@@ -1,0 +1,145 @@
+[build-system]
+requires = ["hatchling>=1.18", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.hatch.version]
+source = "vcs"
+raw-options = { version_scheme = "release-branch-semver" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/scienta_mtrx_unlock"]
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+  "/.venv",
+  "/.uv-cache",
+  "/.git",
+  "/.github",
+]
+
+[project]
+name = "scienta-mtrx-unlock"
+dynamic = ["version"]
+description = "A utility/library for parsing scienta omicron .mtrx files"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [
+  { name = "Eva Lott", email = "eva.lott@helmholtz-berlin.de" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+
+[project.optional-dependencies]
+dev = [
+    "ruff",
+    "mypy",
+    "bandit[toml]",
+    "pre-commit",
+    "pytest",
+    "pytest-asyncio",
+    "pytest-html",
+    "pytest-cov",
+    "pytest-timeout" ,
+    "coverage",
+    "py",
+]
+docs = [
+    "sphinx",
+    "sphinx-rtd-theme",
+    "sphinx-autodoc-typehints",
+    "myst-parser",
+]
+test = [
+    "pytest",
+    "pytest-asyncio",
+    "pytest-html",
+    "pytest-cov",
+    "pytest-timeout",
+    "coverage",
+    "py",
+]
+
+
+[tool.ruff]
+line-length = 99
+indent-width = 4
+target-version = "py312" # Specify python version
+exclude = ["tests/functional/", "tests/input", "tests/**/data/", "doc/"]
+fix = true  # Enable auto-fixing (equivalent to --fix in pre-commit)
+
+[tool.ruff.lint]
+select = [
+    "B",       # flake8-bugbear - https://docs.astral.sh/ruff/rules/#flake8-bugbear-b
+    "C4",      # flake8-comprehensions - https://docs.astral.sh/ruff/rules/#flake8-comprehensions-c4
+    "E",       # pycodestyle errors - https://docs.astral.sh/ruff/rules/#error-e
+    "F",       # pyflakes rules - https://docs.astral.sh/ruff/rules/#pyflakes-f
+    "W",       # pycodestyle warnings - https://docs.astral.sh/ruff/rules/#warning-w
+    "I",       # isort - https://docs.astral.sh/ruff/rules/#isort-i
+    "UP",      # pyupgrade - https://docs.astral.sh/ruff/rules/#pyupgrade-up
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]  # Allow assert statements in tests
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
+docstring-code-line-length = 99
+indent-style = "space"
+skip-magic-trailing-comma = false
+
+[tool.mypy]
+mypy_path = "src"
+disallow_untyped_defs = true  # Enforce typing
+warn_return_any = true        # Check that function does not return Any value
+warn_unused_configs = true
+exclude_gitignore = true      # Excludes gitignore checking
+namespace_packages = true     # Enables namespace packages
+explicit_package_bases = true # Packages will be based in either the current directory or a member of MYPYPATH environment
+ignore_missing_imports = true # Surpresses error messages about imports that cannot be resolved
+check_untyped_defs = true     # type checks the interior of functions without type annotations
+
+[tool.bandit]
+exclude_dirs = ["tests", "venv", ".venv", "build", "dist"]
+severity = "low"
+
+[tool.bandit.assert_used]
+skips = ["**/test_*.py", "**/tests/*"]
+
+[tool.coverage.run]
+data_file = ".reports/coverage/.coverage"
+omit = [
+    "tests/*",
+    "src/scienta_mtrx_unlock/__main__.py",
+    "src/scienta_mtrx_unlock/logger.py",
+]
+
+[tool.coverage.paths]
+source = ["src", "**/site-packages/"]
+
+[tool.coverage.html]
+directory = ".reports/coverage"
+
+# Pytest configuration
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+    "-vv",
+    "--tb=native",
+    "--strict-markers",
+    "--log-level=INFO",
+    "--log-cli-level=INFO",
+    "--log-cli-format=%(asctime)s [%(levelname)8s] %(name)s: %(message)s",
+    "--log-cli-date-format=%Y-%m-%d %H:%M:%S",
+    "--capture=no"
+]
+log_auto_indent = true
+log_cli = true
