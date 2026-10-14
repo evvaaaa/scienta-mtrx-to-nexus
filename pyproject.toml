@@ -30,7 +30,7 @@ authors = [
   { name = "Eva Lott", email = "eva.lott@helmholtz-berlin.de" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["numpy"]
 
 
 [project.optional-dependencies]
