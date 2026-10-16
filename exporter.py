@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 
+import h5py
 import numpy as np
 import pandas as pd
 
 from scienta_mtrx_unlock.raw_mtrx_parser import RawScanHeader
 
-IN = Path("/home/a5497/Desktop/excerpt_of_matrix_files/2026-09-22/")
-OUT = Path("./out")
+IN = Path("/home/a5497/Documents/matrix_conversion/in")
+OUT = Path("/home/a5497/Documents/matrix_conversion/out_more_compressed")
 
 for directory in IN, OUT:
     if not directory.exists():
@@ -60,19 +61,32 @@ def parse_matrix_file(path: Path, experiment_index: int, scan_index: int):
 
     out_header = {
         "APEE": scan.APEE,
-        "CORP": scan.CORP,
-        # "KRAM": scan.KRAM,
-        "SPXE": scan.SPXE,
+        # "CORP": scan.CORP,
+        "KRAM": scan.KRAM,
+        # "SPXE": scan.SPXE,
     }
     with (OUT / f"{out_file_name}.json").open("w+") as new_file:
         json.dump(out_header, new_file, indent=4)
 
     for region_number, sweep_number, dataframe in dataframes:
-        dataframe.to_csv(
-            OUT / f"{out_file_name}-region_{region_number}-sweep_{sweep_number}.csv",
-            header=["energy", "counts"],
-            index=False,
-        )
+        out_path = OUT / f"{out_file_name}-region_{region_number}-sweep_{sweep_number}.h5"
+        with h5py.File(str(out_path), "w") as h5f:
+            grp = h5f.create_group("data")
+            grp.create_dataset(
+                "energy",
+                data=dataframe["energy"].to_numpy(),
+                compression="gzip",
+                compression_opts=9,
+                shuffle=True,
+            )
+
+            grp.create_dataset(
+                "counts",
+                data=dataframe["counts"].to_numpy(),
+                compression="gzip",
+                compression_opts=9,
+                shuffle=True,
+            )
 
 
 # Sort lexographic, this should pick up on the date in the name of the file
