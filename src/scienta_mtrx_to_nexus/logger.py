@@ -1,10 +1,9 @@
-"""Logger module for scienta-mtrx-unlock.
-"""
+"""Logger module for scienta-mtrx-to-nexus."""
 
 import logging
 import sys
 
-LOGGER = logging.getLogger("scienta_mtrx_unlock")
+LOGGER = logging.getLogger("scienta_mtrx_to_nexus")
 
 # This makes the logger silent unless the user adds a handler.
 LOGGER.addHandler(logging.NullHandler())

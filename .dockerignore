@@ -1,0 +1,10 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!src/scienta_mtrx_to_nexus/
+src/*.egg-info/
+**/__pycache__/
+**/_version.py

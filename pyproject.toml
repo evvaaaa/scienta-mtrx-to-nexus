@@ -1,145 +1,159 @@
 [build-system]
-requires = ["hatchling>=1.18", "hatch-vcs"]
-build-backend = "hatchling.build"
-
-[tool.hatch.metadata]
-allow-direct-references = true
-
-[tool.hatch.version]
-source = "vcs"
-raw-options = { version_scheme = "release-branch-semver" }
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/scienta_mtrx_unlock"]
-
-[tool.hatch.build.targets.sdist]
-exclude = [
-  "/.venv",
-  "/.uv-cache",
-  "/.git",
-  "/.github",
-]
+requires = ["setuptools>=77.0.3", "setuptools_scm[toml]>=8"]
+build-backend = "setuptools.build_meta"
 
 [project]
-name = "scienta-mtrx-unlock"
-dynamic = ["version"]
-description = "A utility/library for parsing scienta omicron .mtrx files"
-readme = "README.md"
-license = { text = "MIT" }
-authors = [
-  { name = "Eva Lott", email = "eva.lott@helmholtz-berlin.de" }
+name = "scienta-mtrx-to-nexus"
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
+description = "Parse Scienta Omicron MATRIX files and convert spectroscopy scans to NeXus NXxps files."
+dependencies = ["numpy", "nexusformat>=2.2.1"]
+dynamic = ["version"]
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["numpy"]
-
 
 [project.optional-dependencies]
+test = ["h5py>=3.10", "pynxtools==0.17.1", "pytest", "pytest-cov"]
+
+[dependency-groups]
 dev = [
-    "ruff",
-    "mypy",
+    "scienta-mtrx-to-nexus[test]",
     "bandit[toml]",
+    "mypy",
     "pre-commit",
-    "pytest",
-    "pytest-asyncio",
-    "pytest-html",
-    "pytest-cov",
-    "pytest-timeout" ,
-    "coverage",
-    "py",
-]
-docs = [
-    "sphinx",
-    "sphinx-rtd-theme",
-    "sphinx-autodoc-typehints",
-    "myst-parser",
-]
-test = [
-    "pytest",
-    "pytest-asyncio",
-    "pytest-html",
-    "pytest-cov",
-    "pytest-timeout",
-    "coverage",
-    "py",
+    "ruff",
+    "tox-uv-bare",
 ]
 
+[project.scripts]
+argus-converter = "scienta_mtrx_to_nexus.nx_converter.__main__:main"
+scienta-mtrx-to-nexus = "scienta_mtrx_to_nexus.__main__:main"
 
-[tool.ruff]
-line-length = 99
-indent-width = 4
-target-version = "py312" # Specify python version
-exclude = ["tests/functional/", "tests/input", "tests/**/data/", "doc/"]
-fix = true  # Enable auto-fixing (equivalent to --fix in pre-commit)
+[project.urls]
+GitHub = "https://github.com/evvaaaa/scienta-mtrx-to-nexus"
+Issues = "https://github.com/evvaaaa/scienta-mtrx-to-nexus/issues"
+Releases = "https://github.com/evvaaaa/scienta-mtrx-to-nexus/releases"
 
-[tool.ruff.lint]
-select = [
-    "B",       # flake8-bugbear - https://docs.astral.sh/ruff/rules/#flake8-bugbear-b
-    "C4",      # flake8-comprehensions - https://docs.astral.sh/ruff/rules/#flake8-comprehensions-c4
-    "E",       # pycodestyle errors - https://docs.astral.sh/ruff/rules/#error-e
-    "F",       # pyflakes rules - https://docs.astral.sh/ruff/rules/#pyflakes-f
-    "W",       # pycodestyle warnings - https://docs.astral.sh/ruff/rules/#warning-w
-    "I",       # isort - https://docs.astral.sh/ruff/rules/#isort-i
-    "UP",      # pyupgrade - https://docs.astral.sh/ruff/rules/#pyupgrade-up
-]
+[[project.authors]] # Further authors may be added by duplicating this section
+email = "eva.lott@helmholtz-berlin.de"
+name = "Eva Lott"
 
-[tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["S101"]  # Allow assert statements in tests
+[tool.uv]
+# Minimum uv to fix eMudhra CA cert incident (see discuss.python.org/t/109576)
+required-version = ">=0.13.5"
 
-[tool.ruff.format]
-quote-style = "double"
-docstring-code-format = true
-docstring-code-line-length = 99
-indent-style = "space"
-skip-magic-trailing-comma = false
-
-[tool.mypy]
-mypy_path = "src"
-disallow_untyped_defs = true  # Enforce typing
-warn_return_any = true        # Check that function does not return Any value
-warn_unused_configs = true
-exclude_gitignore = true      # Excludes gitignore checking
-namespace_packages = true     # Enables namespace packages
-explicit_package_bases = true # Packages will be based in either the current directory or a member of MYPYPATH environment
-ignore_missing_imports = true # Surpresses error messages about imports that cannot be resolved
-check_untyped_defs = true     # type checks the interior of functions without type annotations
+[tool.setuptools_scm]
+version_scheme = "release-branch-semver"
+version_file = "src/scienta_mtrx_to_nexus/_version.py"
 
 [tool.bandit]
 exclude_dirs = ["tests", "venv", ".venv", "build", "dist"]
-severity = "low"
 
-[tool.bandit.assert_used]
-skips = ["**/test_*.py", "**/tests/*"]
+[tool.mypy]
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_configs = true
+warn_return_any = true
+
+[[tool.mypy.overrides]]
+module = "scienta_mtrx_to_nexus.*"
+disallow_untyped_defs = true
+
+[tool.pytest.ini_options]
+# Run pytest with all our checkers, and don't spam us with massive tracebacks on error
+addopts = """
+    --tb=native -vv
+    """
+filterwarnings = "error"
+testpaths = "src tests"
 
 [tool.coverage.run]
-data_file = ".reports/coverage/.coverage"
-omit = [
-    "tests/*",
-    "src/scienta_mtrx_unlock/__main__.py",
-    "src/scienta_mtrx_unlock/logger.py",
-]
+patch = ["subprocess"]
+data_file = ".coverage"
 
 [tool.coverage.paths]
+# Tests are run from installed location, map back to the src directory
 source = ["src", "**/site-packages/"]
 
-[tool.coverage.html]
-directory = ".reports/coverage"
+[tool.tox]
+skipsdist = true
+# envs to runs automatically with tox -p
+env_list = ["pre-commit", "type-checking", "tests"]
 
-# Pytest configuration
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-testpaths = ["tests"]
-python_files = ["test_*.py"]
-python_classes = ["Test*"]
-python_functions = ["test_*"]
-addopts = [
-    "-vv",
-    "--tb=native",
-    "--strict-markers",
-    "--log-level=INFO",
-    "--log-cli-level=INFO",
-    "--log-cli-format=%(asctime)s [%(levelname)8s] %(name)s: %(message)s",
-    "--log-cli-date-format=%Y-%m-%d %H:%M:%S",
-    "--capture=no"
+[tool.tox.env_run_base]
+# Pass all environment variables to the test environments
+passenv = ["*"]
+allowlist_externals = [
+    "mypy",
+    "pytest",
+    "pre-commit",
+    "bandit",
 ]
-log_auto_indent = true
-log_cli = true
+
+[tool.tox.env.pre-commit]
+description = "Run pre-commit on all files"
+commands = [
+    [
+        "pre-commit",
+        "run",
+        "--all-files",
+        "--show-diff-on-failure",
+        { replace = "posargs", default = [
+        ], extend = true },
+    ],
+]
+
+[tool.tox.env.type-checking]
+description = "Run mypy and Bandit"
+commands = [
+    [
+        "mypy",
+        "src",
+        "tests",
+        { replace = "posargs", default = [
+        ], extend = true },
+    ],
+    ["bandit", "-r", "src", "-c", "pyproject.toml"],
+]
+
+[tool.tox.env.tests]
+description = "Run tests with coverage"
+commands = [
+    [
+        "pytest",
+        "--cov=scienta_mtrx_to_nexus",
+        "--cov-report",
+        "term",
+        "--cov-report",
+        "xml:cov.xml",
+        { replace = "posargs", default = [
+        ], extend = true },
+    ],
+]
+
+[tool.ruff]
+src = ["src", "tests"]
+line-length = 99
+lint.select = [
+    "B",   # flake8-bugbear - https://docs.astral.sh/ruff/rules/#flake8-bugbear-b
+    "C4",  # flake8-comprehensions - https://docs.astral.sh/ruff/rules/#flake8-comprehensions-c4
+    "E",   # pycodestyle errors - https://docs.astral.sh/ruff/rules/#error-e
+    "F",   # pyflakes rules - https://docs.astral.sh/ruff/rules/#pyflakes-f
+    "N",   # pep8-naming - https://docs.astral.sh/ruff/rules/#pep8-naming-n
+    "W",   # pycodestyle warnings - https://docs.astral.sh/ruff/rules/#warning-w
+    "I",   # isort - https://docs.astral.sh/ruff/rules/#isort-i
+    "UP",  # pyupgrade - https://docs.astral.sh/ruff/rules/#pyupgrade-up
+    "SLF", # self - https://docs.astral.sh/ruff/settings/#lintflake8-self
+]
+
+[tool.ruff.lint.per-file-ignores]
+# By default, private member access is allowed in tests
+# See https://github.com/DiamondLightSource/python-copier-template/issues/154
+# Remove this line to forbid private member access in tests
+"tests/**/*" = ["SLF001"]
