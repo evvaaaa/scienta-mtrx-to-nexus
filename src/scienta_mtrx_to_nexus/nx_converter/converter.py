@@ -210,7 +210,7 @@ def _write_scan(
             nexus.attrs["NX_class"] = "NXroot"
             nexus.attrs["file_name"] = destination.name
             nexus.attrs["file_time"] = datetime.now(UTC).isoformat()
-            nexus.attrs["creator"] = "scienta-mtrx-unlock"
+            nexus.attrs["creator"] = "scienta-mtrx-to-nexus"
             nexus.attrs["creator_version"] = __version__
             nexus.attrs["NeXus_release"] = NEXUS_RELEASE
             nexus.attrs["default"] = "entry_1"

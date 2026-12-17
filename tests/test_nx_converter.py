@@ -1,7 +1,9 @@
 import subprocess
 import sys
+from io import BufferedReader
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 import h5py
@@ -10,8 +12,8 @@ import numpy as np
 import pytest
 from pynxtools.dataconverter.validation import validate_hdf_group_against
 
-from scienta_mtrx_unlock.nx_converter import converter
-from scienta_mtrx_unlock.nx_converter.__main__ import main
+from scienta_mtrx_to_nexus.nx_converter import converter
+from scienta_mtrx_to_nexus.nx_converter.__main__ import main
 
 
 def fake_scan(header, sweep_paths):
@@ -55,20 +57,30 @@ def test_reused_settings_groups_follow_header_event_order(monkeypatch):
     header.sweep_settings = []
     header._energy = header._channels = None
 
-    def read_kram(self, event):
-        key, value = event
+    def read_kram(self, reader):
+        key, value = reader.read()
         self.KRAM.setdefault(key, []).append(value)
 
-    def read_ferb(self, filename):
-        self.FERB.append(Path(filename))
+    def read_ferb(self, reader):
+        self.FERB.append(Path(reader.read()))
 
     monkeypatch.setattr(converter.RawScanHeader, "_read_kram", read_kram)
     monkeypatch.setattr(converter.RawScanHeader, "_read_ferb", read_ferb)
     for group, value in [("94", "first"), ("102", "middle"), ("94", "last")]:
-        header._read_kram((f"Spectroscopy::Kinetic Energy.{group}", {"label": value}))
-        header._read_kram((f"Spectroscopy::Channel number.{group}", {"calibration": value}))
-        header._read_ferb(value)
-    assert [record[0]["label"] for record in header.sweep_settings] == ["first", "middle", "last"]
+        reader = Mock(spec=BufferedReader)
+        reader.read.side_effect = [
+            (f"Spectroscopy::Kinetic Energy.{group}", {"label": value}),
+            (f"Spectroscopy::Channel number.{group}", {"calibration": value}),
+            value,
+        ]
+        header._read_kram(reader)
+        header._read_kram(reader)
+        header._read_ferb(reader)
+    assert [record and record[0]["label"] for record in header.sweep_settings] == [
+        "first",
+        "middle",
+        "last",
+    ]
 
 
 def test_incremental_export_and_ignore_existing(tmp_path, monkeypatch):
@@ -276,7 +288,7 @@ def test_module_cli_reports_conversion_errors(tmp_path):
         [
             sys.executable,
             "-m",
-            "scienta_mtrx_unlock.nx_converter",
+            "scienta_mtrx_to_nexus.nx_converter",
             "convert",
             str(raw),
             str(out),

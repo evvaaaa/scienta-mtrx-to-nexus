@@ -46,6 +46,10 @@ htmlcov/
 .cache
 nosetests.xml
 coverage.xml
+cov.xml
+report.xml
+.uv-cache/
+.ruff_cache/
 *.cover
 *.py,cover
 .hypothesis/
@@ -72,9 +76,6 @@ target/
 # IPython
 profile_default/
 ipython_config.py
-
-# pyenv
-.python-version
 
 # version
 **/_version.py
@@ -107,7 +108,6 @@ dmypy.json
 .pyre/
 
 # IDEs
-.vscode/
 .idea/
 *.swp
 *.swo

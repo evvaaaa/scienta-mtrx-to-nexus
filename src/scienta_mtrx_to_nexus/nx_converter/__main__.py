@@ -8,11 +8,13 @@ import time
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from .. import __version__
 from .converter import Converter
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-v", "--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("service", "convert"):
         subparser = commands.add_parser(
@@ -38,7 +40,9 @@ def main(argv: list[str] | None = None) -> int:
         if command == "service":
             subparser.add_argument("--poll-seconds", type=float, default=2.0)
             subparser.add_argument(
-                "--include-existing", action="store_true", help="Also watch headers present at startup"
+                "--include-existing",
+                action="store_true",
+                help="Also watch headers present at startup",
             )
     args = parser.parse_args(argv)
     if not math.isfinite(args.settle_seconds) or args.settle_seconds < 0:
