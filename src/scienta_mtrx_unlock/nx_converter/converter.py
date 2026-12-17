@@ -16,7 +16,7 @@ from io import BufferedReader
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import h5py
+import nexusformat.nexus as nx
 import numpy as np
 
 from .. import __version__
@@ -77,12 +77,6 @@ def _read_header(path: Path) -> ScanHeader:
     return ScanHeader(path)
 
 
-def _nxgroup(parent: h5py.Group, name: str, nxclass: str) -> h5py.Group:
-    group = parent.create_group(name)
-    group.attrs["NX_class"] = nxclass
-    return group
-
-
 @dataclass
 class Acquisition:
     name: str
@@ -117,7 +111,7 @@ def _acquisitions(scan: ScanHeader, sweeps: list[tuple[int, RawSweep]]) -> list[
     return groups
 
 
-def _write_spectra(entry: h5py.Group, group: Acquisition) -> None:
+def _write_spectra(entry: nx.NXentry, group: Acquisition) -> None:
     # Matching settings and planned point counts give all repeats the same energy grid.
     spectra = []
     for sweep in group.sweeps:
@@ -129,42 +123,67 @@ def _write_spectra(entry: h5py.Group, group: Acquisition) -> None:
     mean = np.full(stack.shape[1], np.nan)
     np.divide(stack.sum(axis=0, where=valid), counts, out=mean, where=counts > 0)
 
-    data = _nxgroup(entry, "data", "NXdata")
-    data.attrs["signal"] = "data"
-    data.attrs["axes"] = ["energy"]
-    data.attrs["energy_indices"] = 0
-    signal = data.create_dataset("data", data=mean, compression="gzip")
-    signal.attrs["units"] = "counts"
-    signal.attrs["long_name"] = "Mean sweep intensity (counts)"
-    data["intensity"] = signal  # Keep data/data for existing readers and uploads.
-    axis = data.create_dataset("energy", data=energy)
-    axis.attrs["units"] = "eV"
-    axis.attrs["long_name"] = "kinetic energy"
-    axis.attrs["type"] = "kinetic"
-
-    repeats = _nxgroup(entry, "sweeps", "NXdata")
-    repeats.attrs["signal"] = "data"
-    repeats.attrs["axes"] = ["sweep_index", "energy"]
-    repeats.attrs["sweep_index_indices"] = 0
-    repeats.attrs["energy_indices"] = 1
-    repeats["energy"] = axis
-    repeats.create_dataset("sweep_index", data=group.numbers)
-    repeats.create_dataset("data", data=stack, compression="gzip").attrs["units"] = "counts"
-    repeats["intensity"] = repeats["data"]
-
-
-def _write_raw(detector: h5py.Group, group: Acquisition) -> None:
-    # Partial sweeps may have different lengths. Preserve every point without padding.
-    raw = _nxgroup(detector, "raw_data", "NXdata")
-    raw.attrs["signal"] = "raw"
-    offsets = np.cumsum([0] + [len(s.SCAN_DATA) for s in group.sweeps])
-    raw.create_dataset("sweep_offsets", data=offsets)
-    points = raw.create_dataset(
-        "raw", shape=(offsets[-1],), dtype=group.sweeps[0].SCAN_DATA.dtype, compression="gzip"
+    signal = nx.NXfield(
+        mean,
+        name="data",
+        units="counts",
+        long_name="Mean sweep intensity (counts)",
+        compression="gzip",
     )
-    points.attrs["units"] = "counts"
+    axis = nx.NXfield(
+        energy, name="energy", units="eV", long_name="kinetic energy", type="kinetic"
+    )
+    entry["data"] = nx.NXdata(signal, [axis], attrs={"energy_indices": 0})
+    entry["sweeps"] = nx.NXdata(
+        nx.NXfield(stack, name="data", units="counts", compression="gzip"),
+        [nx.NXfield(group.numbers, name="sweep_index"), nx.NXlink(entry["data/energy"])],
+        attrs={"sweep_index_indices": 0, "energy_indices": 1},
+    )
+    # Keep both signal names for existing readers without duplicating the data.
+    for name in ("data", "sweeps"):
+        entry[name].makelink(entry[name]["data"], "intensity")
+
+
+def _write_raw(detector: nx.NXelectron_detector, group: Acquisition) -> None:
+    # Partial sweeps may have different lengths. Write directly into the file-backed field.
+    offsets = np.cumsum([0] + [len(s.SCAN_DATA) for s in group.sweeps])
+    detector["raw_data"] = nx.NXdata(
+        nx.NXfield(
+            name="raw",
+            shape=(offsets[-1],),
+            dtype=group.sweeps[0].SCAN_DATA.dtype,
+            compression="gzip",
+            units="counts",
+        ),
+        sweep_offsets=offsets,
+    )
+    points = detector["raw_data/raw"]
     for i, sweep in enumerate(group.sweeps):
         points[offsets[i] : offsets[i + 1]] = sweep.SCAN_DATA
+
+
+def _instrument(header: Path, group: Acquisition, collection_scheme: str) -> nx.NXinstrument:
+    record = group.record
+    return nx.NXinstrument(
+        beam_probe=nx.NXbeam(
+            incident_energy=nx.NXfield(float(record["Excitation_Energy"]["value"]), units="eV")
+        ),
+        electronanalyzer=nx.NXelectronanalyzer(
+            work_function=nx.NXfield(float(record["Work_Function"]["value"]), units="eV"),
+            collectioncolumn=nx.NXcollectioncolumn(scheme=collection_scheme),
+            energydispersion=nx.NXenergydispersion(
+                scheme="hemispherical",
+                energy_scan_mode="fixed_analyzer_transmission",
+                pass_energy=nx.NXfield(float(record["Transmission_Value"]["value"]), units="eV"),
+            ),
+            detector=nx.NXelectron_detector(),
+        ),
+        matrix_metadata=nx.NXcollection(
+            source_header=header.name,
+            source_sweep=[s.path.name for s in group.sweeps],
+            points_planned=group.sweeps[0].POINTS_PLANNED,
+        ),
+    )
 
 
 def _write_scan(
@@ -184,18 +203,16 @@ def _write_scan(
     if start.utcoffset() != local_time.replace(tzinfo=timezone, fold=1).utcoffset():
         raise ValueError(f"Ambiguous or nonexistent local scan time: {local_time} in {timezone}")
     start_time = start.isoformat()
-    fd, temp_name = tempfile.mkstemp(prefix=".scan-", suffix=".tmp", dir=destination.parent)
-    os.close(fd)
-    try:
-        with h5py.File(temp_name, "w") as nexus:
+    with tempfile.TemporaryDirectory(prefix=".scan-", dir=destination.parent) as temp_dir:
+        temp_name = Path(temp_dir) / "scan.tmp"
+        nexus = nx.NXroot().save(temp_name)
+        with nexus.nxfile:
             nexus.attrs["NX_class"] = "NXroot"
             nexus.attrs["file_name"] = destination.name
             nexus.attrs["file_time"] = datetime.now(UTC).isoformat()
             nexus.attrs["creator"] = "scienta-mtrx-unlock"
             nexus.attrs["creator_version"] = __version__
             nexus.attrs["NeXus_release"] = NEXUS_RELEASE
-            nexus.attrs["HDF5_Version"] = h5py.version.hdf5_version
-            nexus.attrs["h5py_version"] = h5py.__version__
             nexus.attrs["default"] = "entry_1"
             for index, group in enumerate(_acquisitions(scan, sweeps), 1):
                 record = group.record
@@ -204,7 +221,6 @@ def _write_scan(
                         f"Unsupported transmission mode for {group.name}; "
                         "only mode 0 (CAE) is supported"
                     )
-                photon_energy = float(record["Excitation_Energy"]["value"])
                 source = str(record["Excitation_Source_Label"]["value"])
                 if source.lower().startswith("he"):
                     method = "ultraviolet photoelectron spectroscopy"
@@ -212,45 +228,24 @@ def _write_scan(
                     method = "X-ray photoelectron spectroscopy"
                 else:
                     raise ValueError(f"Unknown excitation source {source!r}")
-                entry = _nxgroup(nexus, f"entry_{index}", "NXentry")
-                entry.attrs["default"] = "data"
-                entry.create_dataset("definition", data="NXxps").attrs["version"] = NEXUS_RELEASE
-                entry.create_dataset("title", data=f"{header.name}: {group.name}")
-                entry.create_dataset("start_time", data=start_time)
-                entry.create_dataset("method", data=method)
-                instrument = _nxgroup(entry, "instrument", "NXinstrument")
-                beam = _nxgroup(instrument, "beam_probe", "NXbeam")
-                beam.create_dataset("incident_energy", data=photon_energy).attrs["units"] = "eV"
-                analyser = _nxgroup(instrument, "electronanalyzer", "NXelectronanalyzer")
-                analyser.create_dataset(
-                    "work_function", data=float(record["Work_Function"]["value"])
-                ).attrs["units"] = "eV"
-                column = _nxgroup(analyser, "collectioncolumn", "NXcollectioncolumn")
-                column.create_dataset("scheme", data=collection_scheme)
-                dispersion = _nxgroup(analyser, "energydispersion", "NXenergydispersion")
-                dispersion.create_dataset("scheme", data="hemispherical")
-                dispersion.create_dataset("energy_scan_mode", data="fixed_analyzer_transmission")
-                dispersion.create_dataset(
-                    "pass_energy", data=float(record["Transmission_Value"]["value"])
-                ).attrs["units"] = "eV"
-                detector = _nxgroup(analyser, "detector", "NXelectron_detector")
-                _write_raw(detector, group)
-                metadata = _nxgroup(instrument, "matrix_metadata", "NXcollection")
-                metadata.create_dataset("source_header", data=header.name)
-                metadata.create_dataset("source_sweep", data=[s.path.name for s in group.sweeps])
-                metadata.create_dataset("points_planned", data=group.sweeps[0].POINTS_PLANNED)
+                entry = nx.NXentry(
+                    attrs={"default": "data"},
+                    definition=nx.NXfield("NXxps", version=NEXUS_RELEASE),
+                    title=f"{header.name}: {group.name}",
+                    start_time=start_time,
+                    method=method,
+                    instrument=_instrument(header, group, collection_scheme),
+                )
+                nexus[f"entry_{index}"] = entry
+                _write_raw(entry["instrument/electronanalyzer/detector"], group)
+                metadata = entry["instrument/matrix_metadata"]
                 for key in ("APEE", "KRAM"):
                     if index == 1:
-                        metadata.create_dataset(
-                            key, data=json.dumps(getattr(scan, key), ensure_ascii=False)
-                        )
+                        metadata[key] = json.dumps(getattr(scan, key), ensure_ascii=False)
                     else:
-                        metadata[key] = nexus[f"entry_1/instrument/matrix_metadata/{key}"]
+                        metadata.makelink(nexus[f"entry_1/instrument/matrix_metadata/{key}"])
                 _write_spectra(entry, group)
         os.replace(temp_name, destination)
-    finally:
-        if os.path.exists(temp_name):
-            os.unlink(temp_name)
 
 
 class Converter:
@@ -295,6 +290,7 @@ class Converter:
             try:
                 self._process(header)
             except (
+                nx.NeXusError,
                 OSError,
                 ValueError,
                 RuntimeError,
@@ -316,6 +312,7 @@ class Converter:
             try:
                 self._process(header, require_all=True)
             except (
+                nx.NeXusError,
                 OSError,
                 ValueError,
                 RuntimeError,

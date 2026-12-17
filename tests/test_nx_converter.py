@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import h5py
+import nexusformat.nexus as nx
 import numpy as np
 import pytest
 from pynxtools.dataconverter.validation import validate_hdf_group_against
@@ -303,6 +304,19 @@ def measurement(directory: Path) -> Path:
         result, header, scan, [(0, fake_sweep(sweep_path))], "non-dispersive", ZoneInfo("UTC")
     )
     return result
+
+
+def test_nexus_reader_resolves_signals_and_axes(tmp_path):
+    with nx.nxload(measurement(tmp_path)) as root:
+        entry = root["entry_1"]
+        assert isinstance(entry, nx.NXentry)
+        assert isinstance(entry.instrument.electronanalyzer, nx.NXelectronanalyzer)
+        np.testing.assert_array_equal(entry.data.nxsignal.nxdata, [128, 128])
+        assert entry.data.nxsignal.units == "counts"
+        sweep_index, energy = entry.sweeps.nxaxes
+        np.testing.assert_array_equal(sweep_index.nxdata, [1])
+        np.testing.assert_array_equal(energy.nxdata, [0, 1])
+        assert energy.units == "eV"
 
 
 def test_associated_file_matches_nxxps_definition(tmp_path):

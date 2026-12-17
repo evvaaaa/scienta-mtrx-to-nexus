@@ -31,7 +31,8 @@ dispersive`, or `momentum dispersive`) and the instrument's IANA timezone. Ambig
 nonexistent local times are rejected. `--settle-seconds` is configurable in both modes;
 `--poll-seconds` is configurable in service mode.
 
-The service writes one `.nxs` per Matrix header and one NXentry per acquisition group.
+The service uses [nexusformat](https://pypi.org/project/nexusformat/) to write one
+`.nxs` file per Matrix header and one NXentry per acquisition group.
 Consecutive files named `<prefix>--<group>_<repeat>.Detector_Region_mtrx` are grouped
 when the prefix and group match, repeat numbers increase, and the acquisition settings,
 channel calibration and planned point count agree. Unrecognized names stay separate.
