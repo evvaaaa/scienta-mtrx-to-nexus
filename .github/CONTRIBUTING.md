@@ -14,8 +14,8 @@ uv run pre-commit install
 uv run --locked tox -p
 ```
 
-The default interpreter is Python 3.12. You can also open the checkout in a
-[VS Code dev container](https://code.visualstudio.com/docs/devcontainers/containers).
+The default interpreter is Python 3.12. To run the service without a development
+environment, see [Running with Docker](../README.md#running-with-docker).
 
 ## Checks
 

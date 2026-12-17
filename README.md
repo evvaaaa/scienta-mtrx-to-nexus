@@ -48,6 +48,31 @@ channel calibration and planned point count agree. Unrecognized names stay separ
 
 The files are incomplete NXxps records until an NXsample is supplied.
 
+## Running with Docker
+
+Build from the repository root. Mount the instrument directory read-only and a
+separate writable directory for the NeXus files. Replace the paths, collection
+scheme, and timezone with your instrument's settings.
+
+```sh
+docker build -t scienta-mtrx-to-nexus:local .
+mkdir -p /path/to/nexus-output
+docker run --init --rm --name scienta-mtrx-to-nexus \
+  --user "$(id -u):$(id -g)" \
+  --mount type=bind,src=/path/to/matrix,dst=/input,readonly \
+  --mount type=bind,src=/path/to/nexus-output,dst=/output \
+  scienta-mtrx-to-nexus:local \
+  --collection-scheme non-dispersive --timezone Europe/Berlin
+```
+
+The image starts the watcher directly. Add `--include-existing` to process scans
+already present at startup. Stop it with `docker stop scienta-mtrx-to-nexus`.
+The image defaults to UID/GID 10001:10001; the example uses your host IDs so the
+service can write to your output directory.
+
+For versioned builds, pass `--build-arg VERSION=1.2.3` with the actual package
+version. Without it, the NeXus creator version is `0+unknown`.
+
 ## Development
 
 See the [contributing guide](.github/CONTRIBUTING.md) for setup, tests, and releases.
