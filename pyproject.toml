@@ -30,7 +30,10 @@ authors = [
   { name = "Eva Lott", email = "eva.lott@helmholtz-berlin.de" }
 ]
 requires-python = ">=3.12"
-dependencies = ["numpy"]
+dependencies = ["numpy", "h5py>=3.10"]
+
+[project.scripts]
+argus-converter = "scienta_mtrx_unlock.nx_converter.__main__:main"
 
 
 [project.optional-dependencies]
@@ -54,6 +57,7 @@ docs = [
     "myst-parser",
 ]
 test = [
+    "pynxtools==0.17.1",
     "pytest",
     "pytest-asyncio",
     "pytest-html",

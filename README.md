@@ -2,6 +2,44 @@
 
 A utility/library for parsing scienta omicron .mtrx files
 
+## NXxps conversion service
+
+Install this package with Python 3.12 or newer:
+
+```sh
+pip install .
+mkdir -p /path/to/nexus-output
+```
+
+Watch for new scans. The collection-scheme is required because it's not provided through mtrx files.
+
+```sh
+python -m scienta_mtrx_unlock.nx_converter service /path/to/matrix /path/to/nexus-output \
+  --collection-scheme non-dispersive --timezone Europe/Berlin --settle-seconds 5
+```
+
+Convert existing scans once:
+
+```sh
+python -m scienta_mtrx_unlock.nx_converter convert /path/to/matrix /path/to/nexus-output \
+  --collection-scheme non-dispersive --timezone Europe/Berlin --settle-seconds 5
+```
+
+The installed `argus-converter` command accepts the same arguments. Both modes require the
+actual analyser collection scheme (`non-dispersive`, `angular dispersive`, `spatial
+dispersive`, or `momentum dispersive`) and the instrument's IANA timezone. Ambiguous or
+nonexistent local times are rejected. `--settle-seconds` is configurable in both modes;
+`--poll-seconds` is configurable in service mode.
+
+The service writes one `.nxs` per Matrix header and one NXentry per acquisition group.
+Consecutive files named `<prefix>--<group>_<repeat>.Detector_Region_mtrx` are grouped
+when the prefix and group match, repeat numbers increase, and the acquisition settings,
+channel calibration and planned point count agree. Unrecognized names stay separate.
+
+The files are incomplete NXxps records until an NXsample is supplied.
+
+Run the converter tests with `pip install '.[test]'` and `pytest tests/test_nx_converter.py`.
+
 [![Python Version](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
 [![Linting: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)<!-- Project badges hosted on codebase.helmholtz.cloud -->
